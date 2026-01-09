@@ -1,0 +1,84 @@
+services:
+  postgres_warehouse:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: warehouse
+      POSTGRES_USER: warehouse_user
+      POSTGRES_PASSWORD: warehouse_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_warehouse_data:/var/lib/postgresql/data
+      - ./database/schemas:/docker-entrypoint-initdb.d
+    networks:
+      - etl_network
+
+  airflow_db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: airflow
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+    volumes:
+      - airflow_db_data:/var/lib/postgresql/data
+    networks:
+      - etl_network
+
+  airflow_webserver:
+    image: apache/airflow:2.8.0
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow_db/airflow
+      AIRFLOW__CORE__FERNET_KEY: 'your_fernet_key_here'
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
+    volumes:
+      - ./etl/dags:/opt/airflow/dags
+      - ./etl/logs:/opt/airflow/logs
+      - ./etl/plugins:/opt/airflow/plugins
+    ports:
+      - "8080:8080"
+    depends_on:
+      - airflow_db
+    command: webserver
+    networks:
+      - etl_network
+
+  airflow_scheduler:
+    image: apache/airflow:2.8.0
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow_db/airflow
+      AIRFLOW__CORE__FERNET_KEY: 'your_fernet_key_here'
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'False'
+    volumes:
+      - ./etl/dags:/opt/airflow/dags
+      - ./etl/logs:/opt/airflow/logs
+      - ./etl/plugins:/opt/airflow/plugins
+    depends_on:
+      - airflow_db
+    command: scheduler
+    networks:
+      - etl_network
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql://warehouse_user:warehouse_pass@postgres_warehouse:5432/warehouse
+      KOBO_BASE_URL: http://host.docker.internal:8000
+      KOBO_API_TOKEN: your_kobo_token_here
+    ports:
+      - "8001:8000"
+    depends_on:
+      - postgres_warehouse
+    networks:
+      - etl_network
+
+volumes:
+  postgres_warehouse_data:
+  airflow_db_data:
+
+networks:
+  etl_network:
+    driver: bridge
