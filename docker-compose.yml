@@ -37,7 +37,7 @@ services:
       - ./etl/logs:/opt/airflow/logs
       - ./etl/plugins:/opt/airflow/plugins
     ports:
-      - "8080:8080"
+      - "8081:8080"
     depends_on:
       - airflow_db
     command: webserver
